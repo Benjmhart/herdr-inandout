@@ -1,13 +1,23 @@
 # Unit tests on Linux, macOS and Windows, and a smoke test against a real herdr.
-# Tag a release only from a commit whose run is green.
+# Before tagging a release: run it by hand (gh workflow run ci) and tag only a commit whose full run is green.
 name: ci
-on: [push, pull_request]
+# Each push or PR: the whole suite on Linux, and the herdr smoke test, in under a minute; a docs-only change runs
+# nothing. macOS and Windows run only on a release tag or a manual run (a macOS runner can queue 15 min and more).
+# Every job has a 5-minute budget and fails past it.
+on:
+  push:
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  workflow_dispatch:
 jobs:
   test:
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # the platform legs before a release only
+        os: ${{ fromJSON((startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -16,6 +26,7 @@ jobs:
           python-version: "3.14"
       - run: python test_inandout.py
   smoke:
+    timeout-minutes: 5
     # herdr's Linux build in a throwaway config: link this checkout, make two workspaces (focus, created and agent
     # events fire), and fail on any plugin command that exited non-zero.
     runs-on: ubuntu-latest
